@@ -79,7 +79,9 @@ openGoals ctxt sys = do
                     || (isMsgVar m && Nothing == M.lookup i (get sNodes sys))
                     || sortOfLNTerm m == LSortPub
                     || sortOfLNTerm m == LSortNat
-                    || isTrivialACFunSymTerm m -- do not solve actions that consist of an AC symbol where all arguments are simple msg variables, important for soundness
+                    -- do not solve actions that consist of an AC symbol where all arguments are simple msg variables,
+                    -- unless one of these variables starts an open chain (see 'openChainMsgVars')
+                    || (isTrivialACFunSymTerm m && not (any (`elem` openChainMsgVars) (acArgs m)))
                     -- handled by 'insertAction'
                     || isPair m || isInverse m || isProduct m
                     || isUnion m || isNullaryPublicFunction m
@@ -121,6 +123,17 @@ openGoals ctxt sys = do
     existingDeps = rawLessRel sys
     hasKUGuards  =
         any ((KUFact `elem`) . guardFactTags) $ Stored.toList $ get sFormulas sys
+
+    -- Message variables that start an unsolved chain KD(x) ~~> p. Such a chain
+    -- is left open (see the 'ChainG' case above), which presumes that x can
+    -- still be instantiated to close it. A trivial AC goal KU(x ⊕ y) may only
+    -- be left open if both x and y are free.
+    openChainMsgVars = [ t | (ChainG c _, st) <- M.toList (get sGoals sys)
+                           , not (get gsSolved st)
+                           , Just (DnK, t) <- [kFactView (nodeConcFact c sys)]
+                           , isMsgVar t ]
+    acArgs (viewTerm -> FApp (AC _) ts) = ts
+    acArgs _                            = []
 
     checkTermLits :: (LSort -> Bool) -> LNTerm -> Bool
     checkTermLits p =
