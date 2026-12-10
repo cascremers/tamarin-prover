@@ -80,8 +80,10 @@ openGoals ctxt sys = do
                     || sortOfLNTerm m == LSortPub
                     || sortOfLNTerm m == LSortNat
                     -- do not solve actions that consist of an AC symbol where all arguments are simple msg variables,
-                    -- unless one of these variables starts an open chain (see 'openChainMsgVars')
-                    || (isTrivialACFunSymTerm m && not (any (`elem` openChainMsgVars) (acArgs m)))
+                    -- unless the AC symbol has no constructor rule (see 'hasACConstrRule'),
+                    -- or one of these variables starts an open chain (see 'openChainMsgVars')
+                    || (isTrivialACFunSymTerm m && hasACConstrRule m
+                        && not (any (`elem` openChainMsgVars) (acArgs m)))
                     -- handled by 'insertAction'
                     || isPair m || isInverse m || isProduct m
                     || isUnion m || isNullaryPublicFunction m
@@ -134,6 +136,22 @@ openGoals ctxt sys = do
                            , isMsgVar t ]
     acArgs (viewTerm -> FApp (AC _) ts) = ts
     acArgs _                            = []
+
+    -- A trivial AC goal KU(f(x, y)) may only be left open if f has a
+    -- constructor rule, so that f(x, y) can be built once x and y are
+    -- instantiated. The intruder has such a rule for the built-in AC symbols
+    -- except NatPlus (whose arguments are never msg variables), and for
+    -- user-defined AC symbols that are public constructors (see
+    -- 'Theory.Tools.IntruderRules'). Private AC symbols and AC destructors
+    -- have none, so their KU-goals must be solved.
+    hasACConstrRule (viewTerm -> FApp (AC sym) _) = case sym of
+        Union                                    -> True
+        Mult                                     -> True
+        Xor                                      -> True
+        NatPlus                                  -> False
+        ACfct (_, (Public, Constructor, _))      -> True
+        ACfct _                                  -> False
+    hasACConstrRule _                             = False
 
     checkTermLits :: (LSort -> Bool) -> LNTerm -> Bool
     checkTermLits p =
