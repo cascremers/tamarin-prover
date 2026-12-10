@@ -516,12 +516,22 @@ isDExpRule   = isDRule expSymString
 isDPMultRule = isDRule pmultSymString
 isDEMapRule  = isDRule emapSymString
 
-isNDCRule :: HasRuleName r => r -> Maybe NDCstate
+-- | @isNDCRule ru@ returns the function symbol that @ru@ deconstructs if this
+-- symbol has the NDC property (trace mode), and 'Nothing' otherwise.
+--
+-- The NDC property only allows forbidding a chain of two deconstruction rules
+-- of the /same/ function symbol (normal form condition N14), so 'forbiddenEdge'
+-- compares the returned symbols. The NDC annotation is reset to 'NotNDC' so
+-- that the comparison does not depend on it (e.g. 'IsNDC' vs 'IsNDCBoth').
+-- Returning the same value for all NDC symbols would also forbid chains
+-- between two different NDC symbols, which is unsound.
+isNDCRule :: HasRuleName r => r -> Maybe FunSym
 isNDCRule ru = case ruleName ru of
-    IntrInfo (DestrRule _ _ _ _ (f:_)) | isNDCFunSym f -> Just IsNDC
+    IntrInfo (DestrRule _ _ _ _ (f:_)) | isNDCFunSym f -> Just (setNDC NotNDC f)
     _                                                  -> Nothing
 
-isNDCDiffRule :: HasRuleName r => r -> Maybe NDCstate
+-- | As 'isNDCRule', for the NDC property in diff mode.
+isNDCDiffRule :: HasRuleName r => r -> Maybe FunSym
 isNDCDiffRule ru = case ruleName ru of
-    IntrInfo (DestrRule _ _ _ _ (f:_)) | isNDCDiffFunSym f -> Just IsNDCDiff
-    _                                                  -> Nothing
+    IntrInfo (DestrRule _ _ _ _ (f:_)) | isNDCDiffFunSym f -> Just (setNDC NotNDC f)
+    _                                                      -> Nothing
