@@ -86,7 +86,7 @@ import qualified Data.Map                                as M
 import qualified Data.Map.Strict                         as M'
 import qualified Data.Set                                as S
 import qualified Data.ByteString.Char8                   as BC
-import           Data.List                               (mapAccumL)
+import           Data.List                               (mapAccumL, nub, permutations)
 import           Safe
 
 import           Control.Basics
@@ -771,12 +771,28 @@ solveFactEqs split isAC eqs = do
     solveListEqs (solveTermEqs split isAC) $ map (fmap factTerms) eqs
 
 -- | Add a list of rule equalities to the equation store, if possible.
+--
+-- The premises of an instance of an AC-constructor rule are compared as a
+-- multiset, i.e., up to a permutation. Their order carries no meaning: each
+-- KU-premise is discharged by a separate KU-action before the node (CR-rule
+-- *DG2_{2,u}*), and nothing refers to a premise by its index. When solving a
+-- KU-action with an AC-constructor rule, 'solveAction' keeps only one
+-- orientation of the premises (see 'removePermutations'). Comparing the
+-- premises positionally would then wrongly make it contradictory to merge two
+-- nodes that derive the same KU-fact with their premises in a different order.
 solveRuleEqs :: SplitStrategy -> [Equal RuleACInst] -> Reduction ChangeIndicator
-solveRuleEqs split eqs = do
-    contradictoryIf (not $ all evalEqual $ map (fmap (get rInfo)) eqs)
+solveRuleEqs split eqs0 = do
+    contradictoryIf (not $ all evalEqual $ map (fmap (get rInfo)) eqs0)
+    eqs <- mapM permuteACConstrPrems eqs0
     solveListEqs (solveFactEqs split OtherRule) $
         map (fmap (get rConcs)) eqs ++ map (fmap (get rPrems)) eqs
         ++ map (fmap (get rActs)) eqs
+  where
+    permuteACConstrPrems eq@(Equal r1 r2) = case isACConstrRule r1 of
+      Just _  -> do
+          prems <- disjunctionOfList $ nub $ permutations $ get rPrems r2
+          return $ Equal r1 (set rPrems prems r2)
+      Nothing -> return eq
 
 -- | Solve a number of equalities between lists interpreted as free terms
 -- using the given solver for solving the entailed per-element equalities.
